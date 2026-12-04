@@ -1,0 +1,41 @@
+[Unit]
+Description=Gest-Boutique Backend (auto-réparateur)
+# Démarre après la base de données et le réseau
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/app
+
+# Nettoie les verrous résiduels (socket/pid MySQL, verrous applicatifs)
+# laissés par une coupure de courant brutale, avant de démarrer.
+ExecStartPre=/usr/local/bin/gest-clean-locks.sh
+
+ExecStart=/app/gestboutique-backend
+
+# Auto-réparation : redémarre toujours en cas d'arrêt/crash
+Restart=always
+RestartSec=5
+
+# ── Limites de sécurité système ──
+MemoryMax=1G
+MemoryHigh=800M
+CPUQuota=80%
+
+# ── Go runtime ──
+Environment=GOMEMLIMIT=768MiB
+Environment=GOGC=100
+# Remplacer par votre vraie clé secrète JWT :
+Environment=JWT_SECRET=CHANGEZ_MOI
+# Jeton optionnel pour /api/admin/metrics (en-tête X-Server-Token) :
+# Environment=SERVER_STATS_TOKEN=CHANGEZ_MOI
+
+# Priorité OOM plus basse que la base : protège les données
+OOMScoreAdjust=200
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

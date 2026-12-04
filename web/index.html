@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <script>
+    window.__gestboutiUrl = window.location.href;
+  </script>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Gest-Boutique - Application de gestion professionnelle">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Gest-Boutique">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Gest-Boutique</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body { margin: 0; height: 100%; }
+    #flutter-loader {
+      display: flex; justify-content: center; align-items: center; height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #F8FAFC;
+    }
+    #flutter-loader .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid #e0e0e0; border-top-color: #0F9D8A;
+      border-radius: 50%; animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+    #flutter-loader h2 { color: #0F9D8A; margin: 0 0 8px; font-size: 22px; font-weight: 700; }
+    #flutter-loader p { color: #6B7280; margin: 0; font-size: 14px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+
+  <script>
+    window.addEventListener('error', function (e) {
+      if (e && e.target && e.target.tagName === 'SCRIPT' && e.target.src) {
+        console.error('Erreur de chargement du script: ' + e.target.src);
+      }
+    }, true);
+
+    // Pont Web Bluetooth / Web Serial / WebUSB pour imprimantes thermiques
+    (function () {
+      var btDevice = null;
+      var btCharacteristic = null;
+      var serialPort = null;
+
+      var PRINTER_SERVICES = [
+        '000018f0-0000-1000-8000-00805f9b34fb',
+        '0000ff00-0000-1000-8000-00805f9b34fb',
+        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+        '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+        'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+        '0000ffe0-0000-1000-8000-00805f9b34fb',
+        '0000ffe5-0000-1000-8000-00805f9b34fb',
+        '00001101-0000-1000-8000-00805f9b34fb',
+        0x18f0, 0xff00, 0xffe0, 0xffe5
+      ];
+
+      async function findWritableCharacteristic(server) {
+        var services = [];
+        try {
+          services = await server.getPrimaryServices();
+        } catch (_) {}
+        if (!services || services.length === 0) {
+          for (var i = 0; i < PRINTER_SERVICES.length; i++) {
+            try {
+              var s = await server.getPrimaryService(PRINTER_SERVICES[i]);
+              if (s) services.push(s);
+            } catch (_) {}
+          }
+        }
+        for (var j = 0; j < services.length; j++) {
+          try {
+            var chars = await services[j].getCharacteristics();
+            for (var k = 0; k < chars.length; k++) {
+              var p = chars[k].properties;
+              if (p && (p.writeWithoutResponse || p.write)) {
+                return chars[k];
+              }
+            }
+          } catch (_) {}
+        }
+        return null;
+      }
+
+      async function connectGatt(device) {
+        if (!device || !device.gatt) return false;
+        var server = device.gatt.connected ? device.gatt : await device.gatt.connect();
+        var ch = await findWritableCharacteristic(server);
+        if (ch) {
+          btDevice = device;
+          btCharacteristic = ch;
+          return true;
+        }
+        return false;
+      }
+
+      window.__gestboutiBt = {
+        isAvailable: async function () {
+          if (typeof navigator === 'undefined') return false;
+          if (navigator.bluetooth) {
+            try {
+              if (typeof navigator.bluetooth.getAvailability === 'function') {
+                return await navigator.bluetooth.getAvailability();
+              }
+            } catch (_) {}
+            return true;
+          }
+          if (navigator.serial || navigator.usb) return true;
+          return false;
+        },
+
+        requestPermission: async function () {
+          if (typeof navigator === 'undefined') return false;
+          return !!(navigator.bluetooth || navigator.serial || navigator.usb);
+        },
+
+        scanDevices: async function () {
+          try {
+            if (navigator.bluetooth) {
+              var device = await navigator.bluetooth.requestDevice({
+                acceptAllDevices: true,
+                optionalServices: PRINTER_SERVICES
+              });
+              if (device) {
+                try {
+                  await connectGatt(device);
+                } catch (_) {
+                  btDevice = device;
+                }
+                var item = {
+                  name: device.name || 'Imprimante Bluetooth',
+                  address: device.id || 'web-bt-printer'
+                };
+                return JSON.stringify([item]);
+              }
+            } else if (navigator.serial) {
+              serialPort = await navigator.serial.requestPort();
+              await serialPort.open({ baudRate: 9600 });
+              return JSON.stringify([{ name: 'Imprimante Série / USB', address: 'web-serial-printer' }]);
+            }
+          } catch (e) {
+            console.warn('[WebBT] scanDevices:', e);
+          }
+          return '[]';
+        },
+
+        connect: async function (address) {
+          try {
+            if (btDevice && btDevice.gatt && btDevice.gatt.connected && btCharacteristic) {
+              return true;
+            }
+            if (btDevice && btDevice.gatt) {
+              var ok = await connectGatt(btDevice);
+              if (ok) return true;
+            }
+            if (serialPort && serialPort.writable) {
+              return true;
+            }
+            if (navigator.bluetooth) {
+              var dev = await navigator.bluetooth.requestDevice({
+                acceptAllDevices: true,
+                optionalServices: PRINTER_SERVICES
+              });
+              if (dev) {
+                return await connectGatt(dev);
+              }
+            } else if (navigator.serial) {
+              serialPort = await navigator.serial.requestPort();
+              await serialPort.open({ baudRate: 9600 });
+              return true;
+            }
+          } catch (e) {
+            console.warn('[WebBT] connect:', e);
+          }
+          return false;
+        },
+
+        disconnect: async function () {
+          try {
+            if (btDevice && btDevice.gatt && btDevice.gatt.connected) {
+              btDevice.gatt.disconnect();
+            }
+            btCharacteristic = null;
+            if (serialPort) {
+              await serialPort.close();
+              serialPort = null;
+            }
+          } catch (_) {}
+          return true;
+        },
+
+        isConnected: async function () {
+          if (btDevice && btDevice.gatt && btDevice.gatt.connected && btCharacteristic) {
+            return true;
+          }
+          if (serialPort && serialPort.writable) {
+            return true;
+          }
+          return false;
+        },
+
+        writeBytes: async function (bytesArray) {
+          try {
+            var data = new Uint8Array(bytesArray);
+            if (btDevice && btDevice.gatt && btDevice.gatt.connected && btCharacteristic) {
+              var chunkSize = 128;
+              var canNoResp = btCharacteristic.properties && btCharacteristic.properties.writeWithoutResponse;
+              for (var offset = 0; offset < data.length; offset += chunkSize) {
+                var slice = data.slice(offset, Math.min(offset + chunkSize, data.length));
+                if (canNoResp && typeof btCharacteristic.writeValueWithoutResponse === 'function') {
+                  await btCharacteristic.writeValueWithoutResponse(slice);
+                } else if (typeof btCharacteristic.writeValueWithResponse === 'function') {
+                  await btCharacteristic.writeValueWithResponse(slice);
+                } else {
+                  await btCharacteristic.writeValue(slice);
+                }
+                await new Promise(function (r) { setTimeout(r, 15); });
+              }
+              return true;
+            }
+            if (serialPort && serialPort.writable) {
+              var writer = serialPort.writable.getWriter();
+              await writer.write(data);
+              writer.releaseLock();
+              return true;
+            }
+          } catch (e) {
+            console.warn('[WebBT] writeBytes:', e);
+          }
+          return false;
+        }
+      };
+    })();
+  </script>
+</head>
+<body>
+  <div id="flutter-loader">
+    <div>
+      <div class="spinner"></div>
+      <h2>Gest-Boutique</h2>
+      <p>Chargement en cours...</p>
+    </div>
+  </div>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GestBoutique - Panneau Administration</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="admin-container">
+    <!-- En-tête -->
+    <header class="admin-header">
+      <div class="logo">
+        <span>GestBoutique</span>
+      </div>
+      <div class="user-info">
+        <span>Connecté en tant qu'administration</span>
+      </div>
+    </header>
+
+    <!-- Sidebar -->
+    <nav class="admin-sidebar">
+      <ul>
+        <li><a href="#" class="active"><i class="fas fa-tachometer-alt"></i> Tableau de bord</a></li>
+        <li><a href="#"><i class="fas fa-shopping-basket"></i> Boutiques</a></li>
+        <li><a href="#"><i class="fas fa-users"></i> Clients</a></li>
+        <li><a href="#"><i class="fas fa-box"></i> Produits</a></li>
+        <li><a href="#"><i class="fas fa-receipt"></i> Ventes & Commandes</a></li>
+        <li><a href="#"><i class="fas fa-chart-bar"></i> Rapports</a></li>
+        <li><a href="#"><i class="fas fa-cog"></i> Paramètres</a></li>
+      </ul>
+    </nav>
+
+    <!-- Zone principale -->
+    <main class="admin-main">
+      <!-- Section Tableau de bord -->
+      <section class="dashboard-stats" id="dashboard">
+        <div class="section-header">
+          <h2><i class="fas fa-tachometer-alt"></i> Tableau de bord</h2>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon"><i class="fas fa-shopping-basket"></i></div>
+            <div class="stat-info">
+              <div class="stat-number" id="total-stores">Chargement...</div>
+              <div class="stat-label">Boutiques</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon"><i class="fas fa-receipt"></i></div>
+            <div class="stat-info">
+              <div class="stat-number" id="total-orders">Chargement...</div>
+              <div class="stat-label">Commandes</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon"><i class="fas fa-user-friends"></i></div>
+            <div class="stat-info">
+              <div class="stat-number" id="total-clients">Chargement...</div>
+              <div class="stat-label">Clients</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon"><i class="fas fa-money-bill-wave"></i></div>
+            <div class="stat-info">
+              <div class="stat-number" id="total-revenue">0 FCFA</div>
+              <div class="stat-label">Chiffre d'affaires</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section Statistiques boutiques -->
+      <section class="store-stats" id="store-stats" style="display:none;">
+        <div class="section-header">
+          <h2><i class="fas fa-shop"></i> Statistiques par boutique</h2>
+          <button class="btn-filters" onclick="loadStoreStats()">Actualiser</button>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Boutique</th>
+                <th>Commandes</th>
+                <th>Revenus</th>
+                <th>Clients</th>
+                <th>Activité</th>
+              </tr>
+            </thead>
+            <tbody id="store-table-body">
+              <tr><td colspan="5" style="text-align:center;">Chargement...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

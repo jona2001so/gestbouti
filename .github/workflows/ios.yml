@@ -1,0 +1,71 @@
+# Compile la version iPhone (IPA) de Gest-Boutique sur un Mac fourni
+# gratuitement par GitHub Actions (gratuit et illimité pour les dépôts publics).
+#
+# L'IPA produite n'est PAS signée : elle s'installe avec Sideloadly / AltStore
+# (identifiant Apple gratuit) ou après signature avec un compte Apple Developer.
+#
+# Le fichier est publié dans la release « ios-latest » du dépôt, téléchargeable
+# sans connexion :
+#   https://github.com/<compte>/<depot>/releases/download/ios-latest/gestboutique.ipa
+#
+# Déclenchement : à chaque push sur main, ou manuellement (onglet « Actions »).
+
+name: Build iOS (IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Versions
+        run: |
+          flutter --version
+          xcodebuild -version
+
+      - name: Dépendances Dart
+        run: flutter pub get
+
+      - name: Compiler l'app iOS (sans signature)
+        run: flutter build ios --release --no-codesign
+
+      - name: Empaqueter l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr gestboutique.ipa Payload
+          ls -lh gestboutique.ipa
+          shasum -a 256 gestboutique.ipa
+
+      - name: Publier l'IPA comme artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestboutique-ios
+          path: gestboutique.ipa
+          retention-days: 30
+
+      - name: Publier l'IPA dans la release « ios-latest »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ios-latest >/dev/null 2>&1 || \
+            gh release create ios-latest --title "Gest-Boutique iPhone (dernière version)" \
+              --notes "IPA non signée, compilée automatiquement depuis main." --latest
+          gh release upload ios-latest gestboutique.ipa --clobber

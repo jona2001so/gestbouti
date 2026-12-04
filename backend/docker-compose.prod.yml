@@ -1,0 +1,95 @@
+version: "3.8"
+
+# Stack de production Gest-Boutique (VPS)
+#   mysql    : base de données
+#   backend  : serveur Go (client /, admin /admin/, API /api/*)
+#   fedapay  : service de paiement Node.js (codes d'activation, webhooks)
+#   caddy    : reverse proxy avec HTTPS automatique (gest-boutique.com, pay.)
+#
+# Usage :
+#   cp deploy/.env.prod .env.prod
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-gestboutique}
+      MYSQL_USER: ${DB_USER:-gb_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-gb_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-root_password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: .
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${DB_USER:-gb_user}
+      DB_PASSWORD: ${DB_PASSWORD:-gb_password}
+      DB_NAME: ${DB_NAME:-gestboutique}
+      PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-change-me}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-sossamj08@gmail.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD requis}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-sossamj08@gmail.com}
+      CALLBACK_URL: https://pay.${DOMAIN:-gest-boutique.com}/payment-redirect
+      FEDAPAY_SECRET_KEY: ${FEDAPAY_SECRET_KEY:-}
+      FEDAPAY_ENVIRONMENT: ${FEDAPAY_ENVIRONMENT:-live}
+      FEDAPAY_WEBHOOK_SECRET: ${FEDAPAY_WEBHOOK_SECRET:-}
+      ADMIN_SECRET: ${ADMIN_SECRET:-gb-admin-2026}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://gest-boutique.com}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./web-app:/app/web-app
+      - ./web-admin:/app/web-admin
+      - ./downloads:/app/downloads
+
+  fedapay:
+    build:
+      context: .
+      dockerfile: Dockerfile.fedapay
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      DATA_DIR: /app/data
+      FEDAPAY_SECRET_KEY: ${FEDAPAY_SECRET_KEY:-}
+      FEDAPAY_ENVIRONMENT: ${FEDAPAY_ENVIRONMENT:-live}
+      FEDAPAY_WEBHOOK_SECRET: ${FEDAPAY_WEBHOOK_SECRET:-}
+      CALLBACK_URL: https://pay.${DOMAIN:-gest-boutique.com}/payment-redirect
+      FEDAPAY_WEBHOOK_URL: https://pay.${DOMAIN:-gest-boutique.com}/fedapay-webhook
+      ADMIN_SECRET: ${ADMIN_SECRET:-gb-admin-2026}
+    volumes:
+      - fedapay_data:/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-gest-boutique.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - fedapay
+
+volumes:
+  mysql_data:
+  fedapay_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,34 @@
+# Gest-Boutique — MariaDB résilient aux coupures de courant
+# Installation : /etc/mysql/mariadb.conf.d/99-gestboutique.cnf
+#   cp 99-gestboutique.cnf /etc/mysql/mariadb.conf.d/
+#   systemctl restart mariadb
+#
+# Objectif : aucune donnée corrompue / verrou bloquant après une coupure
+# de courant, et redémarrage automatique fiable.
+
+[mysqld]
+# ── Durabilité maximale (survit à une coupure juste après un commit) ──
+innodb_flush_log_at_trx_commit = 1
+sync_binlog = 1
+
+# ── Anti-corruption (pages déchirées lors d'un crash) ──
+innodb_doublewrite = 1
+innodb_flush_method = O_DIRECT
+
+# ── Récupération automatique au démarrage ──
+innodb_force_recovery = 0
+innodb_file_per_table = 1
+
+# ── Anti-blocage : un verrou en attente ne gèle jamais le serveur ──
+innodb_lock_wait_timeout = 20
+wait_timeout = 600
+interactive_timeout = 600
+
+# ── Réglages mémoire adaptés à un VPS ~2 Go ──
+# (laisser de la place au backend Go et à l'OS)
+innodb_buffer_pool_size = 256M
+innodb_log_file_size = 64M
+max_connections = 100
+
+# ── Écritures plus sûres/fréquentes du journal ──
+innodb_log_buffer_size = 16M

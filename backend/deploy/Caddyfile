@@ -1,0 +1,13 @@
+# ── Gest-Boutique — reverse proxy (HTTPS automatique via Let's Encrypt) ──
+# Le backend Go sert le client (/) et l'admin (/admin/), le service FedaPay
+# est exposé sur pay.{$DOMAIN}.
+
+{$DOMAIN}, www.{$DOMAIN} {
+	encode gzip
+	reverse_proxy backend:8080
+}
+
+pay.{$DOMAIN} {
+	encode gzip
+	reverse_proxy fedapay:3000
+}

@@ -1,0 +1,1 @@
+export 'boot_log_stub.dart' if (dart.library.js_interop) 'boot_log_web.dart';

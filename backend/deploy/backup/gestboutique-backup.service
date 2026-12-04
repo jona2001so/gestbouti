@@ -1,0 +1,7 @@
+[Unit]
+Description=Sauvegarde base Gest-Boutique
+After=network.target mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gestboutique-backup.sh

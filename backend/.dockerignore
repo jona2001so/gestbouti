@@ -1,0 +1,7 @@
+node_modules
+*.log
+*.exe
+*.exe~
+.env
+web-app
+web-admin

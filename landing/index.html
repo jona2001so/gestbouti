@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gest-Boutique — Gérez votre boutique simplement</title>
+  <meta name="description" content="Tout ce dont vous avez besoin pour gérer vos ventes, stocks, clients et finances depuis une plateforme unique et intuitive.">
+  <link rel="icon" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" href="/app/flutter_bootstrap.js" as="script">
+  <link rel="preload" href="/app/main.dart.js" as="script">
+  <link rel="prefetch" href="/app/" as="document">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="header" id="header">
+    <div class="container header-inner">
+      <a href="/" class="logo">
+        <img src="img/logo.png" alt="Gest-Boutique" onerror="this.style.display='none'">
+        <span>Gest-Boutique</span>
+      </a>
+      <nav class="nav" id="nav">
+        <a href="#features">Fonctionnalités</a>
+        <a href="#pricing">Tarifs</a>
+        <a href="#download">Télécharger</a>
+        <a href="/app/" class="btn btn-primary">Se connecter</a>
+      </nav>
+      <button class="menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="hero">
+      <div class="container hero-inner">
+        <div class="hero-text">
+          <span class="badge">NOUVEAU · 14 jours d'essai gratuit</span>
+          <h1>Gérez votre boutique simplement, vendez plus efficacement.</h1>
+          <p>Tout ce dont vous avez besoin pour gérer vos ventes, stocks, clients et finances depuis une plateforme unique et intuitive.</p>
+          <div class="hero-actions">
+            <a href="/app/" class="btn btn-primary btn-lg">Commencer gratuitement</a>
+            <a href="https://web.facebook.com/people/GestBoutique/61594368814496/" target="_blank" rel="noopener" class="btn btn-outline btn-lg">Voir la démonstration</a>
+          </div>
+          <div class="hero-stats">
+            <div><strong>500+</strong><span>Boutiques</span></div>
+            <div><strong>10k+</strong><span>Ventes/jour</span></div>
+            <div><strong>99.9%</strong><span>Disponibilité</span></div>
+          </div>
+        </div>
+        <div class="hero-image">
+          <img src="img/hero_manager.jpg" alt="Gérant encaissant au comptoir">
+          <div class="invoice-card">
+            <div class="invoice-head">
+              <span class="invoice-icon">🧾</span>
+              <strong>Facture</strong>
+              <span class="paid">Payée</span>
+            </div>
+            <div class="invoice-num">#F-2041 · Boutique Centrale</div>
+            <div class="invoice-total"><span>Total</span><strong>12 500 FCFA</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="partners">
+      <div class="container">
+        <p class="partners-label">Ils nous font confiance</p>
+        <div class="partners-row">
+          <span>Boutique Mama</span><span>Chez Tanti</span><span>Mini Market</span>
+          <span>Super Shop</span><span>Fashion Plus</span><span>Gros Détail</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="features" id="features">
+      <div class="container">
+        <span class="eyebrow">FONCTIONNALITÉS</span>
+        <h2>Tout ce dont vous avez besoin</h2>
+        <div class="features-grid">
+          <div class="feature"><div class="feature-icon">💳</div><h3>Paiements</h3><p>Acceptez les paiements par mobile money, carte bancaire et espèces. Suivi en temps réel.</p></div>
+          <div class="feature"><div class="feature-icon">📅</div><h3>Échéances</h3><p>Gérez les paiements échelonnés et les rappels automatiques pour vos clients.</p></div>
+          <div class="feature"><div class="feature-icon">🧾</div><h3>Reçus</h3><p>Générez des reçus professionnels et envoyez-les par SMS ou WhatsApp.</p></div>
+          <div class="feature"><div class="feature-icon">📊</div><h3>Rapports</h3><p>Analysez vos performances avec des rapports détaillés et des graphiques clairs.</p></div>
+          <div class="feature"><div class="feature-icon">🔔</div><h3>Notifications</h3><p>Recevez des alertes sur les stocks bas, les échéances et les ventes importantes.</p></div>
+          <div class="feature"><div class="feature-icon">🛡️</div><h3>Sécurité</h3><p>Vos données sont protégées par un chiffrement de niveau bancaire.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pricing" id="pricing">
+      <div class="container">
+        <span class="eyebrow">TARIFS</span>
+        <h2>Des plans adaptés à chaque commerce</h2>
+        <div class="pricing-grid">
+          <div class="plan">
+            <div class="plan-icon">🏪</div>
+            <h3>Solo Standard</h3>
+            <div class="plan-price">15 000 <small>FCFA/mois</small></div>
+            <p class="plan-desc">L'essentiel pour structurer votre inventaire et suivre vos ventes.</p>
+            <ul>
+              <li>Gestion des produits et catégories</li>
+              <li>Suivi du stock en temps réel</li>
+              <li>Fichier et historique clients</li>
+              <li>Rapports d'activité détaillés</li>
+            </ul>
+            <a href="/app/" class="btn btn-outline btn-block">Choisir</a>
+          </div>
+          <div class="plan plan-featured">
+            <div class="plan-badge">Recommandé</div>
+            <div class="plan-icon">⚡</div>
+            <h3>Solo Pro</h3>
+            <div class="plan-price">30 000 <small>FCFA/mois</small></div>
+            <p class="plan-desc">Tout le Standard + point de vente tactile et rapide.</p>
+            <ul>
+              <li>Tout le contenu Solo Standard</li>
+              <li>Point de vente (POS) tactile</li>
+              <li>Encaissement mobile money / carte / espèces</li>
+              <li>Impression de reçus et tickets</li>
+            </ul>
+            <a href="/app/" class="btn btn-primary btn-block">Choisir</a>
+          </div>
+          <div class="plan">
+            <div class="plan-icon">🗄️</div>
+            <h3>Solo Pro + Base de données</h3>
+            <div class="plan-price">45 000 <small>FCFA/mois</small></div>
+            <p class="plan-desc">Pro avec base de données dédiée et sauvegardes.</p>
+            <ul>
+              <li>Tout le contenu Solo Pro</li>
+              <li>Base de données dédiée</li>
+              <li>Sauvegardes automatiques</li>
+              <li>Support prioritaire</li>
+            </ul>
+            <a href="/app/" class="btn btn-outline btn-block">Choisir</a>
+          </div>
+          <div class="plan">
+            <div class="plan-icon">🌐</div>
+            <h3>Solo Pro + Base Multi</h3>
+            <div class="plan-price">60 000 <small>FCFA/mois</small></div>
+            <p class="plan-desc">Multi-boutiques avec base partagée et synchronisation.</p>
+            <ul>
+              <li>Tout le contenu Solo Pro + DB</li>
+              <li>Multi-boutiques</li>
+              <li>Synchronisation temps réel</li>
+              <li>Rapports consolidés</li>
+            </ul>
+            <a href="/app/" class="btn btn-outline btn-block">Choisir</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="download" id="download">
+      <div class="container download-inner">
+        <div>
+          <span class="eyebrow">APPLICATION MOBILE</span>
+          <h2>Emportez votre boutique partout</h2>
+          <p>Android, tablette ou ordinateur — votre boutique vous suit. Téléchargez l'APK et commencez en moins de 5 minutes.</p>
+          <a href="/downloads/gestboutique.apk" class="btn btn-primary btn-lg">Télécharger l'APK</a>
+          <a href="/downloads/gestboutique.ipa" class="btn btn-primary btn-lg">Version iPhone (IPA)</a>
+        </div>
+        <div class="download-phone">
+          <img src="img/hero_manager.jpg" alt="App mobile">
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="container">
+        <h2>Prêt à simplifier votre gestion ?</h2>
+        <p>Rejoignez des milliers de commerçants qui font confiance à Gest-Boutique.</p>
+        <a href="/app/" class="btn btn-white btn-lg">Essayer gratuitement</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Gest-Boutique</strong>
+        <p>© 2026 Gest-Boutique. Tous droits réservés.</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://web.facebook.com/people/GestBoutique/61594368814496/" target="_blank" rel="noopener">Facebook</a>
+        <a href="/app/">Se connecter</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
