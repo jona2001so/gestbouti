@@ -11,6 +11,7 @@ import '../models/stock_movement.dart';
 import '../models/order.dart' as models;
 import '../models/payment_record.dart';
 import 'backend_service.dart';
+import 'subscription_certificate.dart';
 
 part 'firebase_sync.dart';
 
@@ -115,6 +116,7 @@ class SyncService {
     try {
       if (!await _useFirebase()) return;
       final rev = await _fb.remoteRev();
+      await _fb.syncCert();
       final known = int.tryParse(await _db.getSetting(_fb._k('rev')) ?? '') ?? -1;
       if (rev != known) await fullBidirectionalSync();
     } catch (_) {}

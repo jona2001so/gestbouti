@@ -1212,21 +1212,29 @@ func UpsertSettings(w http.ResponseWriter, r *http.Request) {
 
 func GetSubscription(w http.ResponseWriter, r *http.Request) {
 	storeID := mux.Vars(r)["storeId"]
-	var s models.Subscription
-	err := database.DB.QueryRow("SELECT id, store_id, is_active, plan_type, is_annual, start_date, expiry_date, last_payment_date, extra_secretaries_count, auto_renew, is_trial FROM subscriptions WHERE store_id = ? ORDER BY is_active DESC, expiry_date DESC LIMIT 1", storeID).
-		Scan(&s.ID, &s.StoreID, &s.IsActive, &s.PlanType, &s.IsAnnual, &s.StartDate, &s.ExpiryDate, &s.LastPaymentDate, &s.ExtraSecretariesCount, &s.AutoRenew, &s.IsTrial)
+	s, err := loadSubscription(storeID)
 	if err == sql.ErrNoRows {
-		respondSuccess(w, nil)
-		return
+		// Pas encore d'abonnement : l'essai gratuit est décidé ici (serveur).
+		s, err = ensureTrial(storeID)
+		if err == sql.ErrNoRows {
+			respondSuccess(w, nil) // boutique inconnue
+			return
+		}
 	}
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		respondError(w, http.StatusInternalServerError, "Erreur serveur")
 		return
 	}
-	respondSuccess(w, s)
+	respondSuccess(w, subscriptionResponse(s))
 }
 
+// UpsertSubscription : réservé à l'administration (Gest-Admin). Les
+// applications passent par le paiement vérifié ou le code d'activation.
 func UpsertSubscription(w http.ResponseWriter, r *http.Request) {
+	if c := middleware.ClaimsFrom(r); c == nil || c.Role != middleware.RoleAppAdmin {
+		respondError(w, http.StatusForbidden, "Seule l'administration peut modifier un abonnement")
+		return
+	}
 	var s models.Subscription
 	if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
 		respondError(w, http.StatusBadRequest, "Données invalides")
@@ -1234,10 +1242,8 @@ func UpsertSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var existing string
-	var existingActive bool
-	var existingExpiry *time.Time
-	database.DB.QueryRow("SELECT id, is_active, expiry_date FROM subscriptions WHERE store_id = ? ORDER BY is_active DESC, expiry_date DESC LIMIT 1", s.StoreID).
-		Scan(&existing, &existingActive, &existingExpiry)
+	database.DB.QueryRow("SELECT id FROM subscriptions WHERE store_id = ? ORDER BY is_active DESC, expiry_date DESC LIMIT 1", s.StoreID).
+		Scan(&existing)
 
 	if existing == "" {
 		s.ID = uuid.New().String()
@@ -1250,14 +1256,6 @@ func UpsertSubscription(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		// Ne jamais écraser un abonnement serveur actif ayant une échéance plus
-		// lointaine par un état local expiré ou plus court (ex. nouvel appareil).
-		if existingActive && existingExpiry != nil && existingExpiry.After(time.Now()) {
-			if !s.IsActive || s.ExpiryDate == nil || s.ExpiryDate.Before(*existingExpiry) {
-				respondSuccess(w, s)
-				return
-			}
-		}
 		_, err := database.DB.Exec(
 			"UPDATE subscriptions SET is_active = ?, plan_type = ?, is_annual = ?, start_date = ?, expiry_date = ?, last_payment_date = ?, extra_secretaries_count = ?, auto_renew = ?, is_trial = ? WHERE store_id = ?",
 			s.IsActive, s.PlanType, s.IsAnnual, s.StartDate, s.ExpiryDate, s.LastPaymentDate, s.ExtraSecretariesCount, s.AutoRenew, s.IsTrial, s.StoreID,
@@ -1266,6 +1264,10 @@ func UpsertSubscription(w http.ResponseWriter, r *http.Request) {
 			respondError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+	}
+	if cur, err := loadSubscription(s.StoreID); err == nil {
+		respondSuccess(w, subscriptionResponse(cur))
+		return
 	}
 	respondSuccess(w, s)
 }
@@ -1556,6 +1558,10 @@ func Heartbeat(w http.ResponseWriter, r *http.Request) {
 }
 
 func RegisterLicense(w http.ResponseWriter, r *http.Request) {
+	if c := middleware.ClaimsFrom(r); c == nil || c.Role != middleware.RoleAppAdmin {
+		respondError(w, http.StatusForbidden, "Réservé à l'administration")
+		return
+	}
 	var req struct {
 		StoreID    string `json:"storeId"`
 		DisplayID  string `json:"displayId"`
@@ -1625,6 +1631,10 @@ func generateLicenseKey() string {
 // ─── License System ─────────────────────────────────────
 
 func ActivateLicense(w http.ResponseWriter, r *http.Request) {
+	if c := middleware.ClaimsFrom(r); c == nil || c.Role != middleware.RoleAppAdmin {
+		respondError(w, http.StatusForbidden, "Réservé à l'administration")
+		return
+	}
 	var req struct {
 		StoreID   string `json:"storeId"`
 		DisplayID string `json:"displayId"`

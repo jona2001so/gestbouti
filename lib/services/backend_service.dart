@@ -299,6 +299,40 @@ class BackendService {
     return body['data'] as Map<String, dynamic>?;
   }
 
+  /// Active l'abonnement après un paiement FedaPay : le serveur vérifie
+  /// lui-même la transaction (statut, montant, non déjà utilisée).
+  static Future<Map<String, dynamic>?> activatePaidSubscription({
+    required int transactionId,
+    required int planType,
+    required bool isAnnual,
+    int extraSecretaries = 0,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/subscription/activate-payment');
+    final response = await _client
+        .post(uri,
+            headers: _headers,
+            body: jsonEncode({
+              'transactionId': transactionId,
+              'planType': planType,
+              'isAnnual': isAnnual,
+              'extraSecretaries': extraSecretaries,
+            }))
+        .timeout(const Duration(seconds: 40));
+    final body = _decodeResponse(response);
+    return body['data'] as Map<String, dynamic>?;
+  }
+
+  /// Utilise un code d'activation (validé et appliqué par le serveur).
+  static Future<Map<String, dynamic>?> redeemActivationCode(String code) async {
+    final uri = Uri.parse('$baseUrl/api/subscription/redeem-code');
+    final response = await _client
+        .post(uri, headers: _headers, body: jsonEncode({'code': code.trim().toUpperCase()}))
+        .timeout(const Duration(seconds: 40));
+    final body = _decodeResponse(response);
+    return body['data'] as Map<String, dynamic>?;
+  }
+
+  /// Réservé à l'administration (le serveur refuse les applications).
   static Future<bool> upsertSubscription(Map<String, dynamic> subscription) async {
     if (_storeId == null && !subscription.containsKey('storeId')) {
       return false;

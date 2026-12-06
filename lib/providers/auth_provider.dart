@@ -243,7 +243,6 @@ Future<String?> login(String login, String password) async {
 
     try {
       final hash = _hash(password.trim());
-      print('[LOGIN-FLUTTER] login="${login.trim()}", password="$password", hash="$hash"');
 
       print('[E2E] t+0 login call');
       // Try login with auto-create if local data exists
@@ -304,6 +303,11 @@ Future<String?> login(String login, String password) async {
       return _proceedWithLogin(store, password, role);
     } on BackendException catch (e) {
       print('[E2E] FAIL BackendException ${e.statusCode}');
+      // Serveur en panne (erreur 5xx) : connexion avec les identifiants
+      // déjà utilisés sur cet appareil.
+      if (e.statusCode >= 500) {
+        return _loginWhenServerDown(login, password, 'Serveur indisponible, réessayez plus tard');
+      }
       _status = AuthStatus.unauthenticated;
       notifyListeners();
       // Message d'erreur propre et conforme selon le cas.
@@ -311,15 +315,26 @@ Future<String?> login(String login, String password) async {
       return e.message;
     } on TimeoutException {
       print('[E2E] FAIL TimeoutException');
-      _status = AuthStatus.unauthenticated;
-      notifyListeners();
-      return 'La connexion au serveur a expire';
+      return _loginWhenServerDown(login, password, 'La connexion au serveur a expire');
     } catch (e) {
+      // Serveur injoignable (réseau, page d'erreur au lieu de JSON…).
       print('[E2E] FAIL catch ${e}');
+      return _loginWhenServerDown(login, password, 'Serveur injoignable, réessayez plus tard');
+    }
+  }
+
+  /// Le serveur ne répond pas alors qu'Internet fonctionne : si ces
+  /// identifiants ont déjà été utilisés sur cet appareil, on ouvre la session
+  /// en local. Les données continuent de se synchroniser via Firebase et
+  /// l'abonnement est lu dans son certificat signé.
+  Future<String?> _loginWhenServerDown(String login, String password, String message) async {
+    final known = _savedLogins.any((s) => s.adminLogin == login && s.adminPassword == password);
+    if (!known) {
       _status = AuthStatus.unauthenticated;
       notifyListeners();
-      return 'Erreur: ${e.toString()}';
+      return message;
     }
+    return _loginOffline(login, password);
   }
 
   Future<String?> _proceedWithLogin(StoreConfig store, String password, String role) async {

@@ -5,6 +5,7 @@ import '../models/subscription_plan.dart';
 import '../services/fedapay_service.dart';
 import '../services/activation_code_service.dart';
 import '../services/backend_service.dart';
+import '../services/subscription_certificate.dart';
 import '../screens/subscription/payment_success_screen.dart';
 
 class SubscriptionProvider extends ChangeNotifier {
@@ -127,7 +128,9 @@ class SubscriptionProvider extends ChangeNotifier {
         await _loadFromPocketBase();
         if (_subscription.startDate == null) return;
         notifyListeners();
-      } catch (_) {}
+      } catch (_) {
+        if (await _loadFromCertificate()) notifyListeners();
+      }
     });
   }
 
@@ -148,16 +151,51 @@ class SubscriptionProvider extends ChangeNotifier {
     try {
       final sub = await BackendService.getSubscription(storeId: _userId);
       if (sub != null && sub.isNotEmpty) {
-        _subscription = Subscription.fromJson(sub);
-        final json = _subscription.toJson();
-        final pipeStr =
-            json.entries.map((e) => '${e.key}:${e.value}').join('|');
-        await _db.setSetting(_storageKey, pipeStr);
+        await _applyServer(sub);
       }
     } catch (e) {
       debugPrint('[Subscription] Erreur chargement backend: $e');
+      // Serveur indisponible : droits lus dans le certificat signé (copie
+      // Firebase / locale), impossible à falsifier.
+      if (await _loadFromCertificate()) return;
       rethrow;
     }
+  }
+
+  /// Applique un abonnement renvoyé par le serveur (+ son certificat).
+  Future<void> _applyServer(Map<String, dynamic> sub) async {
+    _subscription = Subscription.fromJson(sub);
+    final json = _subscription.toJson();
+    await _db.setSetting(_storageKey, json.entries.map((e) => '${e.key}:${e.value}').join('|'));
+    final cert = sub['certificate'];
+    if (_userId != null && cert is String && cert.isNotEmpty) {
+      final c = await SubscriptionCertificate.verify(cert, _userId!);
+      if (c != null) {
+        _appliedCertIssuedAt = c.issuedAt;
+        await _db.setSetting(SubscriptionCertificate.settingKey(_userId!), cert);
+      }
+    }
+  }
+
+  DateTime? _appliedCertIssuedAt;
+
+  /// Applique le dernier certificat connu (reçu du serveur ou via Firebase)
+  /// s'il est valide et plus récent que l'état déjà appliqué.
+  Future<bool> _loadFromCertificate() async {
+    final id = _userId;
+    if (id == null || id.isEmpty) return false;
+    final c = await SubscriptionCertificate.verify(
+        await _db.getSetting(SubscriptionCertificate.settingKey(id)), id);
+    if (c == null) return false;
+    if (_appliedCertIssuedAt != null && !c.issuedAt.isAfter(_appliedCertIssuedAt!)) {
+      return true; // déjà appliqué
+    }
+    final start = _subscription.startDate;
+    _subscription = Subscription.fromJson(c.toSubscriptionJson())..startDate = start ?? DateTime.now();
+    _appliedCertIssuedAt = c.issuedAt;
+    final json = _subscription.toJson();
+    await _db.setSetting(_storageKey, json.entries.map((e) => '${e.key}:${e.value}').join('|'));
+    return true;
   }
 
   void _startExpiryTimer() {
@@ -196,15 +234,8 @@ class SubscriptionProvider extends ChangeNotifier {
     final json = _subscription.toJson();
     final pipeStr = json.entries.map((e) => '${e.key}:${e.value}').join('|');
     await _db.setSetting(_storageKey, pipeStr);
-
-    if (_userId != null && _userId!.isNotEmpty) {
-      try {
-        json['storeId'] = _userId;
-        await BackendService.upsertSubscription(json);
-      } catch (e) {
-        debugPrint('[Subscription] Erreur sync backend: $e');
-      }
-    }
+    // Pas d'envoi au serveur : seul le serveur décide d'un abonnement
+    // (administration, paiement vérifié, code d'activation).
   }
 
   /// Repousse l'abonnement local vers le backend (utile quand le serveur
@@ -215,15 +246,16 @@ class SubscriptionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Conservé pour compatibilité : l'abonnement n'est plus envoyé par
+  /// l'application, on relit simplement l'état du serveur.
   Future<void> pushToBackend() async {
-    if (_userId == null || _userId!.isEmpty) return;
     try {
-      final json = _subscription.toJson()..['storeId'] = _userId;
-      await BackendService.upsertSubscription(json);
-    } catch (e) {
-      debugPrint('[Subscription] Erreur pushToBackend: $e');
-    }
+      await refreshFromBackend();
+    } catch (_) {}
   }
+
+  /// Dernière erreur d'activation (paiement ou code) renvoyée par le serveur.
+  String? lastActivationError;
 
   Subscription get subscription => _subscription;
   bool get isLoading => _isLoading;
@@ -299,43 +331,24 @@ class SubscriptionProvider extends ChangeNotifier {
     'orders',
   };
 
-  PlanType _parsePlanType(String type) {
-    switch (type) {
-      case 'soloStandard': return PlanType.soloStandard;
-      case 'soloPro': return PlanType.soloPro;
-      case 'soloProDb': return PlanType.soloProDb;
-      case 'soloProMulti': return PlanType.soloProMulti;
-      default: return PlanType.soloStandard;
-    }
-  }
-
   Future<ActivationCodeResult> activateWithCode(String code, String storeId) async {
     _isLoading = true;
     notifyListeners();
 
-    final result = await ActivationCodeService.validateCode(
-      code: code,
-      storeId: storeId,
-    );
-
-    if (result.success) {
-      final planType = _parsePlanType(result.planType ?? 'soloProMulti');
-      final months = result.durationMonths ?? 6;
-
-      _subscription.planType = planType;
-      _subscription.isActive = true;
-      _subscription.isAnnual = false;
-      _subscription.isTrial = false;
-
-      if (_subscription.expiryDate != null && !_subscription.isExpired) {
-        _subscription.expiryDate = _subscription.expiryDate!.add(Duration(days: months * 30));
-      } else {
-        _subscription.expiryDate = DateTime.now().add(Duration(days: months * 30));
-      }
-
-      _subscription.startDate ??= DateTime.now();
-      _subscription.lastPaymentDate = DateTime.now();
-      await _persist();
+    ActivationCodeResult result;
+    try {
+      final data = await BackendService.redeemActivationCode(code);
+      final sub = data?['subscription'];
+      if (sub is Map<String, dynamic>) await _applyServer(sub);
+      result = ActivationCodeResult(
+        success: true,
+        message: data?['message']?.toString(),
+        planType: _subscription.planType.name,
+      );
+    } on BackendException catch (e) {
+      result = ActivationCodeResult(success: false, message: e.message);
+    } catch (_) {
+      result = ActivationCodeResult(success: false, message: 'Erreur de connexion au serveur');
     }
 
     _isLoading = false;
@@ -354,21 +367,34 @@ class SubscriptionProvider extends ChangeNotifier {
       _activatedTransactionIds.add(txnId);
     }
     _isLoading = true;
+    lastActivationError = null;
     notifyListeners();
 
-    _subscription.planType = planType;
-    _subscription.isActive = true;
-    _subscription.isAnnual = isAnnual;
-    _subscription.isTrial = false;
-    final now = DateTime.now();
-    final base = _subscription.expiryDate != null && !_subscription.isExpired
-        ? _subscription.expiryDate!
-        : now;
-    _subscription.expiryDate = base.add(isAnnual ? const Duration(days: 180) : const Duration(days: 14));
-    _subscription.startDate ??= now;
-    _subscription.lastPaymentDate = now;
-    _subscription.extraSecretariesCount = extraSecretaries;
-    await _persist();
+    final txn = int.tryParse(txnId ?? '');
+    if (txn == null || txn <= 0) {
+      // Pas de paiement à faire vérifier : on relit simplement le serveur.
+      try {
+        await refreshFromBackend();
+      } catch (_) {}
+      _isLoading = false;
+      notifyListeners();
+      return isActive;
+    }
+    try {
+      final sub = await BackendService.activatePaidSubscription(
+        transactionId: txn,
+        planType: planType.index,
+        isAnnual: isAnnual,
+        extraSecretaries: extraSecretaries,
+      );
+      if (sub != null) await _applyServer(sub);
+    } catch (e) {
+      _activatedTransactionIds.remove(txnId);
+      lastActivationError = e is BackendException ? e.message : 'Serveur injoignable, nouvel essai automatique';
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
 
     if (onSubscriptionActivated != null) {
       await onSubscriptionActivated!(
@@ -387,19 +413,10 @@ class SubscriptionProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    if (_subscription.isActive && !_subscription.isExpired) {
-      _subscription.expiryDate = _subscription.expiryDate!.add(
-        _subscription.isAnnual ? const Duration(days: 180) : const Duration(days: 14),
-      );
-    } else {
-      _subscription.isActive = true;
-      _subscription.startDate = DateTime.now();
-      _subscription.expiryDate = DateTime.now().add(
-        _subscription.isAnnual ? const Duration(days: 180) : const Duration(days: 14),
-      );
-    }
-    _subscription.lastPaymentDate = DateTime.now();
-    await _persist();
+    // Un renouvellement passe par un paiement vérifié par le serveur.
+    try {
+      await refreshFromBackend();
+    } catch (_) {}
 
     _isLoading = false;
     notifyListeners();
@@ -407,13 +424,7 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   Future<bool> validateActivationCode(String code) async {
-    _isLoading = true;
-    notifyListeners();
-
-    final result = await ActivationCodeService.validateCode(code: code, storeId: _userId ?? '');
-    _isLoading = false;
-    notifyListeners();
-
+    final result = await activateWithCode(code, _userId ?? '');
     return result.success;
   }
 
@@ -513,12 +524,13 @@ class SubscriptionProvider extends ChangeNotifier {
       final isAnnual = _pendingIsAnnual;
       final extraSecretaries = _pendingExtraSecretaries;
 
-      await activateSubscription(
+      final ok = await activateSubscription(
         planType,
         extraSecretaries: extraSecretaries,
         isAnnual: isAnnual,
         txnId: txnId.toString(),
       );
+      if (!ok) return; // réessayé plus tard (paiement conservé)
       _pendingTransactionId = null;
       _pendingPlan = null;
       _pendingExtraSecretaries = 0;
@@ -606,14 +618,24 @@ class _PaymentCheckDialogState extends State<_PaymentCheckDialog> {
       setState(() => _status = status ?? 'pending');
 
       if (status == 'approved') {
-        setState(() => _checking = false);
-        widget.prov._pendingTransactionId = null;
-        await widget.prov.activateSubscription(
+        final ok = await widget.prov.activateSubscription(
           widget.planType,
           extraSecretaries: widget.extraSecretaries,
           isAnnual: widget.isAnnual,
           txnId: widget.txnId.toString(),
         );
+        if (!ok) {
+          // Paiement conservé : il sera de nouveau présenté au serveur.
+          if (mounted) {
+            setState(() {
+              _checking = false;
+              _status = widget.prov.lastActivationError ?? 'activation en attente';
+            });
+          }
+          return;
+        }
+        setState(() => _checking = false);
+        widget.prov._pendingTransactionId = null;
         await widget.prov._db.setSetting(widget.prov._pendingTxnKey, '');
         await widget.prov._db.setSetting(widget.prov._pendingPlanKey, '');
         await widget.prov._db.setSetting(widget.prov._pendingExtraKey, '');

@@ -56,8 +56,6 @@ var publicAPIPaths = map[string]bool{
 	"/api/auth/change-password":        true,
 	"/api/auth/change-login":           true,
 	"/api/heartbeat":                   true,
-	"/api/register":                    true,
-	"/api/license/activate":            true,
 	"/api/license/verify":              true,
 	"/api/license/offline-activate":    true,
 	"/api/admin/db-size":               true,

@@ -388,10 +388,54 @@ class _FirebaseEngine {
   }
 
   // ─── Compteur de révision ─────────────────────────────
+  String? _remoteCert;
+
   Future<int> remoteRev() async {
     final doc = await _req('GET', '${FirebaseConfig._docs}/$_storePath/_meta/state');
-    if (doc == null) return 0;
-    return SyncService._toInt(_fields(doc['fields'])['rev']);
+    if (doc == null) {
+      _remoteCert = null;
+      return 0;
+    }
+    final f = _fields(doc['fields']);
+    _remoteCert = f['cert'] is String ? f['cert'] as String : null;
+    return SyncService._toInt(f['rev']);
+  }
+
+  // ─── Certificat d'abonnement (signé par le serveur) ───
+  // Rangé dans _meta/state (déjà lu à chaque contrôle : aucune lecture en
+  // plus). Le plus récent gagne ; écriture seulement si les droits changent
+  // (ou une fois par jour), pour rester dans le quota gratuit.
+  Future<void> syncCert() async {
+    try {
+      final key = SubscriptionCertificate.settingKey(_sid);
+      final local = await SubscriptionCertificate.verify(await s._db.getSetting(key), _sid);
+      final remote = await SubscriptionCertificate.verify(_remoteCert, _sid);
+      if (remote != null && (local == null || remote.issuedAt.isAfter(local.issuedAt))) {
+        await s._db.setSetting(key, remote.raw);
+        return;
+      }
+      if (local == null) return;
+      final stale = remote == null ||
+          !local.sameRights(remote) ||
+          local.issuedAt.difference(remote.issuedAt) > const Duration(hours: 24);
+      if (!stale || (remote != null && !local.issuedAt.isAfter(remote.issuedAt))) return;
+      await _req('POST', '${FirebaseConfig._docs}:commit', body: {
+        'writes': [
+          {
+            'update': {
+              'name': _metaName,
+              'fields': {'cert': _enc(local.raw)},
+            },
+            'updateMask': {
+              'fieldPaths': ['cert']
+            },
+          }
+        ]
+      });
+      _remoteCert = local.raw;
+    } catch (e) {
+      print('FIREBASE CERT: $e');
+    }
   }
 
   // ─── Synchronisation complète ─────────────────────────
@@ -402,6 +446,7 @@ class _FirebaseEngine {
     var changed = false;
 
     final rev = await remoteRev();
+    await syncCert();
     final lastRev = int.tryParse(await s._db.getSetting(_k('rev')) ?? '') ?? -1;
     if (force || rev != lastRev) {
       for (final c in cols) {

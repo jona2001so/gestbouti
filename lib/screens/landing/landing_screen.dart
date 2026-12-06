@@ -26,7 +26,8 @@ class _LandingScreenState extends State<LandingScreen> {
   final GlobalKey _downloadKey = GlobalKey();
   final GlobalKey _aboutKey = GlobalKey();
 
-  static const String _apkPath = '/downloads/gestboutique.apk';
+  static const String _playStoreUrl =
+      'https://play.google.com/store/apps/details?id=com.gestboutique.app';
   static const String _ipaPath = '/downloads/gestboutique.ipa';
 
   static String _downloadUrl(String path) {
@@ -132,7 +133,7 @@ class _LandingScreenState extends State<LandingScreen> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
-        color: _isScrolled ? Colors.white.withOpacity(0.97) : Colors.white,
+        color: _isScrolled ? AppColors.card.withOpacity(0.97) : AppColors.card,
         boxShadow: _isScrolled
             ? [
                 BoxShadow(
@@ -301,7 +302,7 @@ class _LandingScreenState extends State<LandingScreen> {
               margin: const EdgeInsets.only(top: 64, right: 16),
               width: 280,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
@@ -530,7 +531,7 @@ class _LandingScreenState extends State<LandingScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
         boxShadow: [
@@ -870,7 +871,7 @@ class _LandingScreenState extends State<LandingScreen> {
         vertical: 24,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
@@ -1115,7 +1116,7 @@ class _LandingScreenState extends State<LandingScreen> {
     return Container(
       padding: EdgeInsets.all(_isMobile ? 16 : 24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border, width: 0.5),
         boxShadow: [
@@ -1344,7 +1345,7 @@ class _LandingScreenState extends State<LandingScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: data.recommended ? data.color : AppColors.border,
@@ -1659,12 +1660,7 @@ class _LandingScreenState extends State<LandingScreen> {
           spacing: 16,
           runSpacing: 12,
           children: [
-            _buildDownloadButton(
-              icon: Icons.android,
-              label: 'Télécharger l\'APK',
-              primary: true,
-              onTap: () => _openDownload(_apkPath),
-            ),
+            _buildPlayStoreBadge(),
             _buildDownloadButton(
               icon: Icons.phone_iphone,
               label: 'Version iPhone',
@@ -1722,6 +1718,53 @@ class _LandingScreenState extends State<LandingScreen> {
     );
   }
 
+  /// Badge « Disponible sur Google Play » : ouvre la fiche Play Store.
+  Widget _buildPlayStoreBadge() {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => _openExternal(_playStoreUrl),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 8, 20, 8),
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFA6A6A6), width: 1),
+            boxShadow: const [
+              BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 4)),
+            ],
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: 24, height: 27, child: CustomPaint(painter: _PlayLogoPainter())),
+              SizedBox(width: 10),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'DISPONIBLE SUR',
+                    style: TextStyle(fontSize: 10, letterSpacing: 0.6, color: Colors.white, height: 1.1),
+                  ),
+                  Text(
+                    'Google Play',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDownloadButton({
     required IconData icon,
     required String label,
@@ -1735,7 +1778,7 @@ class _LandingScreenState extends State<LandingScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(
-            color: primary ? AppColors.primary : Colors.white,
+            color: primary ? AppColors.primary : AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: primary ? AppColors.primary : AppColors.border,
@@ -1911,8 +1954,10 @@ class _LandingScreenState extends State<LandingScreen> {
     );
   }
 
-  Future<void> _openDownload(String path) async {
-    final uri = Uri.parse(_downloadUrl(path));
+  Future<void> _openDownload(String path) => _openExternal(_downloadUrl(path));
+
+  Future<void> _openExternal(String url) async {
+    final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
@@ -2460,3 +2505,30 @@ class _StatItem {
   _StatItem(this.value, this.label);
 }
 
+/// Logo « Play » (triangle aux couleurs de Google Play).
+class _PlayLogoPainter extends CustomPainter {
+  const _PlayLogoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final top = Offset.zero, bottom = Offset(0, h), tip = Offset(w, h / 2);
+    final mid = Offset(w * 0.55, h / 2);
+    final up = Offset(w * 0.78, h * 0.37), down = Offset(w * 0.78, h * 0.63);
+    void tri(List<Offset> pts, Color color) {
+      final path = Path()..moveTo(pts[0].dx, pts[0].dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(path..close(), Paint()..color = color);
+    }
+
+    tri([top, bottom, mid], const Color(0xFF00C3FF)); // bleu
+    tri([top, mid, up], const Color(0xFF00E676)); // vert
+    tri([bottom, mid, down], const Color(0xFFFF3D4D)); // rouge
+    tri([mid, up, tip, down], const Color(0xFFFFC400)); // jaune
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

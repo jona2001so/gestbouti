@@ -111,6 +111,8 @@ func main() {
 	// Subscriptions
 	api.HandleFunc("/stores/{storeId}/subscription", handlers.GetSubscription).Methods("GET")
 	api.HandleFunc("/subscription", handlers.UpsertSubscription).Methods("POST")
+	api.HandleFunc("/subscription/activate-payment", handlers.ActivatePaidSubscription).Methods("POST")
+	api.HandleFunc("/subscription/redeem-code", handlers.RedeemActivationCode).Methods("POST")
 
 	// Secretaries
 	api.HandleFunc("/stores/{storeId}/secretaries", handlers.GetSecretaries).Methods("GET")
