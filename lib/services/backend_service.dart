@@ -120,6 +120,36 @@ class BackendService {
     } catch (_) {}
   }
 
+  /// Jeton personnalisé Firebase pour la boutique connectée (null si le
+  /// serveur n'a pas Firebase configuré ou n'est pas joignable).
+  static Future<String?> firebaseCustomToken() async {
+    if (_token == null) return null;
+    final uri = Uri.parse('$baseUrl/api/firebase/token');
+    final response = await _client
+        .post(uri, headers: _headers, body: jsonEncode({}))
+        .timeout(_timeout);
+    final body = _decodeResponse(response);
+    final data = body['data'];
+    if (data is Map && data['customToken'] is String) {
+      return data['customToken'] as String;
+    }
+    return null;
+  }
+
+  /// Mode de synchronisation imposé par le serveur : « firebase » (normal)
+  /// ou « mysql » (interrupteur de secours activé).
+  static Future<String?> syncMode() async {
+    if (_token == null) return null;
+    final uri = Uri.parse('$baseUrl/api/sync-mode');
+    final response = await _client
+        .get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 10));
+    final body = _decodeResponse(response);
+    final data = body['data'];
+    if (data is Map && data['mode'] is String) return data['mode'] as String;
+    return null;
+  }
+
   static Future<Map<String, dynamic>?> recoverAccount(String email) async {
     final uri = Uri.parse('$baseUrl/api/account/recover');
     final response = await _client

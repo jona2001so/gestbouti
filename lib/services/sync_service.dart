@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import '../data/database_service.dart';
 import '../models/category.dart';
 import '../models/client.dart';
@@ -8,6 +11,8 @@ import '../models/stock_movement.dart';
 import '../models/order.dart' as models;
 import '../models/payment_record.dart';
 import 'backend_service.dart';
+
+part 'firebase_sync.dart';
 
 class SyncService {
   final DatabaseService _db;
@@ -47,7 +52,72 @@ class SyncService {
   }
 
   void setStoreId(String storeId) {
+    if (storeId == _storeId) return;
     _storeId = storeId;
+    _fb.auth.setStore(storeId);
+    _fbFirstSyncDone = false;
+    _fbPollTimer?.cancel();
+    _fbPollTimer = null;
+    if (storeId.isNotEmpty) {
+      _fbPollTimer = Timer.periodic(_fbPollInterval, (_) => _pollFirebase());
+    }
+  }
+
+  // ─── Firebase (officiel) + MySQL (secours) ────────────
+  // * Mode normal : synchronisation avec Firebase ; MySQL (ce serveur) reçoit
+  //   aussi les données en arrière-plan (envois immédiats + sync complète
+  //   toutes les [_mysqlBackupInterval]) pour rester une copie à jour.
+  // * Si Firebase échoue (quota, blocage, compte suspendu…) : bascule
+  //   automatique sur MySQL pendant [_fbRetryDelay], puis nouvel essai.
+  // * Interrupteur de secours : le serveur peut imposer « mysql » à toutes les
+  //   applications (GET /api/sync-mode).
+
+  late final _FirebaseEngine _fb = _FirebaseEngine(this);
+  Timer? _fbPollTimer;
+  static const _fbPollInterval = Duration(seconds: 30);
+  static const _fbRetryDelay = Duration(minutes: 10);
+  static const _mysqlBackupInterval = Duration(minutes: 5);
+  static const _modeCheckInterval = Duration(minutes: 5);
+  DateTime _fbDownUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastMysqlSync = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _modeCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  String _serverMode = 'firebase';
+  bool _fbFirstSyncDone = false;
+  String? _fbLastError;
+  String _lastEngine = 'firebase';
+
+  /// Moteur utilisé par la dernière synchronisation : « firebase » ou « mysql ».
+  String get activeEngine => _lastEngine;
+  String? get firebaseLastError => _fbLastError;
+
+  Future<bool> _useFirebase() async {
+    if (DateTime.now().isBefore(_fbDownUntil)) return false;
+    if (DateTime.now().difference(_modeCheckedAt) > _modeCheckInterval) {
+      _modeCheckedAt = DateTime.now();
+      try {
+        final m = await BackendService.syncMode();
+        if (m != null) {
+          _serverMode = m;
+          await _db.setSetting('sync_mode', m);
+        }
+      } catch (_) {
+        // Serveur injoignable : on garde le dernier mode connu.
+        _serverMode = await _db.getSetting('sync_mode') ?? _serverMode;
+      }
+    }
+    return _serverMode != 'mysql';
+  }
+
+  /// Contrôle léger (1 lecture) : relance une sync seulement si un autre
+  /// appareil a écrit sur Firebase.
+  Future<void> _pollFirebase() async {
+    if (_storeId.isEmpty || _running != null) return;
+    try {
+      if (!await _useFirebase()) return;
+      final rev = await _fb.remoteRev();
+      final known = int.tryParse(await _db.getSetting(_fb._k('rev')) ?? '') ?? -1;
+      if (rev != known) await fullBidirectionalSync();
+    } catch (_) {}
   }
 
   void setStoreInfo({
@@ -154,6 +224,42 @@ class SyncService {
 
   Future<void> _doFullSync() async {
     _lastError = null;
+    var useFb = false;
+    try {
+      useFb = await _useFirebase();
+    } catch (_) {}
+    if (useFb) {
+      try {
+        final changed = await _fb.sync(force: !_fbFirstSyncDone);
+        _fbFirstSyncDone = true;
+        _fbLastError = null;
+        _lastEngine = 'firebase';
+        if (changed && onPullComplete != null) await onPullComplete!();
+        // Copie de secours MySQL en arrière-plan (erreurs non bloquantes :
+        // une panne du serveur ne doit pas signaler d'erreur de sync).
+        if (DateTime.now().difference(_lastMysqlSync) > _mysqlBackupInterval) {
+          await _mysqlSync(reportErrors: false);
+        }
+        return;
+      } on FirebaseSyncException catch (e) {
+        _fbLastError = e.toString();
+        print('FIREBASE SYNC: $e');
+        if (!e.isOffline) {
+          // Firebase indisponible (quota, blocage…) : MySQL prend le relais.
+          _fbDownUntil = DateTime.now().add(_fbRetryDelay);
+        }
+      } catch (e, st) {
+        _fbLastError = '$e';
+        print('FIREBASE SYNC ERROR: $e\n$st');
+        _fbDownUntil = DateTime.now().add(_fbRetryDelay);
+      }
+    }
+    _lastEngine = 'mysql';
+    await _mysqlSync(reportErrors: true);
+  }
+
+  Future<void> _mysqlSync({required bool reportErrors}) async {
+    final previousError = _lastError;
     try {
       await ensureStoreExistsOnline();
       final steps = <String, Future<void> Function()>{
@@ -179,11 +285,13 @@ class SyncService {
       BackendService.update('stores', _storeId, {
         'lastActivityAt': DateTime.now().toIso8601String(),
       }).catchError((_) => null);
+      _lastMysqlSync = DateTime.now();
       if (onPullComplete != null) await onPullComplete!();
     } catch (e, st) {
       _lastError = e.toString();
       print('sync fatal: $e\n$st');
     }
+    if (!reportErrors) _lastError = previousError;
   }
 
   // ─── Comparaison des dates ────────────────────────────
@@ -244,6 +352,7 @@ class SyncService {
 
   Future<void> _deleteRemote(String collection, int id) async {
     if (!isAvailable || _storeId.isEmpty || id <= 0) return;
+    await _fb.enqueueDelete(collection, id);
     final list = await _pendingDeletes();
     list.removeWhere((p) => p['c'] == collection && _toInt(p['id']) == id);
     list.add({'c': collection, 'id': id});

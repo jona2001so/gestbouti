@@ -63,6 +63,7 @@ var publicAPIPaths = map[string]bool{
 	"/api/admin/db-size":               true,
 	"/api/admin/store-sizes":           true,
 	"/api/admin/overview":              true,
+	"/api/admin/sync-mode":             true, // protégé par adminProtected
 }
 
 // Roles possibles dans le JWT :

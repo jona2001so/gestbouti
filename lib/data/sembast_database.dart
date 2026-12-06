@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:sembast/sembast.dart';
 import 'database_platform.dart' if (dart.library.js_interop) 'database_platform_web.dart';
 import 'database_service.dart';
@@ -42,6 +43,19 @@ class SembastDatabase implements DatabaseService {
   int _nextOrderItemId = 1;
   int _nextClientId = 1;
   int _nextPaymentRecordId = 1;
+
+  // Identifiants uniques entre appareils : (millisecondes × 1000) + aléa.
+  // Avant, chaque appareil numérotait 1, 2, 3… : deux appareils créaient le
+  // même identifiant pour des éléments différents (collisions et doublons à
+  // la synchronisation). Reste < 2^53 (entiers exacts aussi sur le web).
+  static final _idRandom = Random();
+  int _lastUniqueId = 0;
+  int _uniqueId() {
+    var id = DateTime.now().millisecondsSinceEpoch * 1000 + _idRandom.nextInt(1000);
+    if (id <= _lastUniqueId) id = _lastUniqueId + 1;
+    _lastUniqueId = id;
+    return id;
+  }
 
   @override
   Future<void> init() async {
@@ -118,10 +132,10 @@ class SembastDatabase implements DatabaseService {
 
   @override
   Future<void> addCategory(Category category) async {
-    final id = _nextCategoryId++;
+    final id = _uniqueId();
     category.id = id;
     category.updatedAt = DateTime.now();
-    await _categories.add(_db!, _categoryToMap(category));
+    await _categories.record(id).put(_db!, _categoryToMap(category));
   }
 
   @override
@@ -165,10 +179,10 @@ class SembastDatabase implements DatabaseService {
 
   @override
   Future<void> addClient(Client client) async {
-    final id = _nextClientId++;
+    final id = _uniqueId();
     client.id = id;
     client.updatedAt = DateTime.now();
-    await _clients.add(_db!, _clientToMap(client));
+    await _clients.record(client.id).put(_db!, _clientToMap(client));
   }
 
   @override
@@ -212,11 +226,11 @@ class SembastDatabase implements DatabaseService {
 
   @override
   Future<void> addProduct(Product product) async {
-    final id = _nextProductId++;
+    final id = _uniqueId();
     product.id = id;
     product.createdAt ??= DateTime.now();
     product.updatedAt ??= DateTime.now();
-    await _products.add(_db!, _productToMap(product));
+    await _products.record(product.id).put(_db!, _productToMap(product));
   }
 
   @override
@@ -335,9 +349,9 @@ class SembastDatabase implements DatabaseService {
     movement.updatedAt = DateTime.now();
     await _products.record(product.id).update(_db!, _productToMap(product));
     }
-    final id = _nextMovementId++;
+    final id = _uniqueId();
     movement.id = id;
-    await _stockMovements.add(_db!, _movementToMap(movement));
+    await _stockMovements.record(id).put(_db!, _movementToMap(movement));
   }
 
   @override
@@ -489,20 +503,21 @@ class SembastDatabase implements DatabaseService {
 
   @override
   Future<void> addOrder(Order order) async {
-    final id = _nextOrderId++;
+    final id = _uniqueId();
     order.id = id;
     order.createdAt ??= DateTime.now();
     order.updatedAt = DateTime.now();
     final orderMap = _orderToMap(order);
     // Remove items from order map (stored separately)
-    final orderKey = await _orders.add(_db!, orderMap);
+    final orderKey = id;
+    await _orders.record(orderKey).put(_db!, orderMap);
     // Update the order id to the auto-generated key
     order.id = orderKey;
     for (final item in order.items) {
-      final itemId = _nextOrderItemId++;
+      final itemId = _uniqueId();
       item.id = itemId;
       item.orderId = orderKey;
-      await _orderItems.add(_db!, _orderItemToMap(item));
+      await _orderItems.record(itemId).put(_db!, _orderItemToMap(item));
     }
   }
 
@@ -695,9 +710,9 @@ class SembastDatabase implements DatabaseService {
 
   @override
   Future<void> addPaymentRecord(PaymentRecord record) async {
-    final id = _nextPaymentRecordId++;
+    final id = _uniqueId();
     record.id = id;
-    await _paymentRecords.add(_db!, _paymentRecordToMap(record));
+    await _paymentRecords.record(id).put(_db!, _paymentRecordToMap(record));
   }
 
   @override

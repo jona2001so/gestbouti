@@ -139,6 +139,10 @@ func main() {
 	api.Handle("/admin/db-size", adminProtected(http.HandlerFunc(handlers.GetDatabaseSize))).Methods("GET")
 	api.Handle("/admin/store-sizes", adminProtected(http.HandlerFunc(handlers.GetStoreStorageSizes))).Methods("GET")
 	api.Handle("/admin/overview", adminProtected(http.HandlerFunc(handlers.GetAdminOverview))).Methods("GET")
+	// Synchronisation Firebase (jeton) + interrupteur de secours Firebase/MySQL
+	api.HandleFunc("/firebase/token", handlers.FirebaseToken).Methods("POST")
+	api.HandleFunc("/sync-mode", handlers.GetSyncMode).Methods("GET")
+	api.Handle("/admin/sync-mode", adminProtected(http.HandlerFunc(handlers.SetSyncMode))).Methods("POST")
 	api.Handle("/admin/metrics", protectedMetrics(http.HandlerFunc(handlers.GetSystemMetrics))).Methods("GET", "POST")
 
 	// Downloads
